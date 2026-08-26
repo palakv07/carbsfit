@@ -1,4 +1,4 @@
-# CarbsFit 🥗🔥
+# CarbsFit 
 > **Gamified AI Fitness, Indian Meal Tracking & Personalized Coaching for Gen Z**
 
 [![Live Demo](https://img.shields.io/badge/Live_Demo-carbsfit--app.surge.sh-00F0FF?style=for-the-badge&logo=rocket)](https://carbsfit-app.surge.sh)
@@ -11,23 +11,23 @@
 
 ---
 
-## 🌐 Live Application
+##  Live Application
 🔗 **Live Demo**: [https://carbsfit-app.surge.sh](https://carbsfit-app.surge.sh)
 
 ---
 
-## ✨ Features
+##  Features
 
-- 📸 **AI Meal Vision Scanner**: Snap or upload photos of Indian dishes (Masala Dosa, Biryani, Paneer Tikka, Chole Bhature, Dal Roti, etc.) to get instant macro/calorie estimates, health grades (A/B/C), and healthier Indian swap suggestions.
-- 🏋️‍♂️ **Dynamic AI Workout Generator**: Generates custom daily workout routines tailored to your age, weight goals, activity level, and **what you ate today** (e.g. heavy-carb meals trigger fat-burning HIIT circuits). Includes interactive exercise timers and XP rewards.
-- 🤖 **AI Fitness Coach ("Zara")**: An interactive companion providing nutrition tips, meal recommendations, and motivation in Hinglish & English.
-- 🎮 **Gamified Quests & XP Progression**: Level up from *Carb Rookie* to *Lean Legend*. Complete daily quests (hydration, step goals, carb control), earn XP, build streak multipliers, and unlock achievement badges.
-- 👤 **Personalized Onboarding & Profile**: Step-by-step onboarding that calculates target calories, carbs, protein, and water needs based on BMI, age, gender, height, and target weight loss/gain.
-- 🛡️ **Zero-Crash Resilient Architecture**: Includes smart fallback engines for AI meal recognition and workout generation, ensuring 100% application stability even when API keys are unconfigured.
+-  **AI Meal Vision Scanner**: Snap or upload photos of Indian dishes (Masala Dosa, Biryani, Paneer Tikka, Chole Bhature, Dal Roti, etc.) to get instant macro/calorie estimates, health grades (A/B/C), and healthier Indian swap suggestions.
+-  **Dynamic AI Workout Generator**: Generates custom daily workout routines tailored to your age, weight goals, activity level, and **what you ate today** (e.g. heavy-carb meals trigger fat-burning HIIT circuits). Includes interactive exercise timers and XP rewards.
+-  **AI Fitness Coach ("Zara")**: An interactive companion providing nutrition tips, meal recommendations, and motivation in Hinglish & English.
+-  **Gamified Quests & XP Progression**: Level up from *Carb Rookie* to *Lean Legend*. Complete daily quests (hydration, step goals, carb control), earn XP, build streak multipliers, and unlock achievement badges.
+-  **Personalized Onboarding & Profile**: Step-by-step onboarding that calculates target calories, carbs, protein, and water needs based on BMI, age, gender, height, and target weight loss/gain.
+-  **Zero-Crash Resilient Architecture**: Includes smart fallback engines for AI meal recognition and workout generation, ensuring 100% application stability even when API keys are unconfigured.
 
 ---
 
-## 🛠️ Tech Stack
+##  Tech Stack
 
 - **Frontend Core**: React 19, TypeScript 5.8
 - **Routing & SSR Framework**: `@tanstack/react-router`, `@tanstack/react-start` (Server Functions & SSR)
@@ -37,7 +37,7 @@
 
 ---
 
-## 📂 Project Architecture
+##  Project Architecture
 
 ```
 carbsfit/
@@ -70,7 +70,7 @@ carbsfit/
 
 ---
 
-## 🚀 Getting Started
+##  Getting Started
 
 ### Prerequisites
 - **Node.js**: `v20.0.0` or higher
