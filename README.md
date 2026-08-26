@@ -12,7 +12,7 @@
 ---
 
 ##  Live Application
-🔗 **Live Demo**: [https://carbsfit-app.surge.sh](https://carbsfit.vercel.app)
+🔗 **Live Demo**: [https://carbsfit.vercel.app](https://carbsfit.vercel.app)
 
 ---
 
