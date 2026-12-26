@@ -103,3 +103,11 @@ alter table public.profiles
     and coalesce(array_length(workout_preferences,1),0) <= 12
     and char_length(coalesce(array_to_string(workout_preferences,','),'')) <= 300
   ) not valid;
+
+-- Explicit API permissions: Supabase no longer grants these automatically on new tables.
+revoke all on public.meals, public.activity_logs, public.workout_plans, public.chat_messages,
+  public.ai_usage, public.daily_totals from anon, authenticated;
+grant select, insert, delete on public.meals, public.activity_logs to authenticated;
+grant select, insert, update, delete on public.workout_plans to authenticated;
+grant select, insert on public.chat_messages to authenticated;
+grant select on public.daily_totals to authenticated;
