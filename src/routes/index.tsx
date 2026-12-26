@@ -2,12 +2,13 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { MobileShell } from "@/components/MobileShell";
 import {
   Bell, Flame, Droplets, Dumbbell, Apple, ChevronRight,
-  Trophy, Zap, Sparkles, TrendingUp, Target, Plus,
+  Trophy, Zap, Sparkles, Target,
 } from "lucide-react";
-import { useStore, actions, titleForLevel, xpToNext, levelProgress } from "@/lib/store";
+import { useGame, dayKey, titleForLevel } from "@/lib/store";
+import { QuestList } from "@/components/QuestList";
+import { useQuery } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
-import { computeTargets } from "@/lib/targets";
-import { toast } from "sonner";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -23,11 +24,11 @@ function Dashboard() {
   return (
     <MobileShell>
       <Header />
-      <main className="px-5 pt-4 space-y-5">
+      <main className="px-5 pt-4 grid gap-5 md:grid-cols-2 md:items-start">
         <LevelCard />
         <GoalCard />
         <StatsGrid />
-        <DailyQuests />
+        <div className="md:col-span-2"><DailyQuests /></div>
         <WeeklyChart />
         <CoachNudge />
         <WorkoutSection />
@@ -64,48 +65,30 @@ function GoalCard() {
 
 function Header() {
   const { profile } = useAuth();
-  const storeName = useStore((s) => s.name);
-  const name = profile?.full_name?.split(" ")[0] || storeName;
-  const streak = useStore((s) => s.streak);
-  const notifications = useStore((s) => s.notifications);
+  const { streak } = useGame();
+  const name = profile?.full_name?.split(" ")[0] || "there";
   return (
     <header className="px-5 pt-6 flex items-center justify-between">
       <Link to="/profile" className="flex items-center gap-3">
-        <div className="w-11 h-11 rounded-2xl bg-gradient-violet glow-violet flex items-center justify-center font-display font-bold text-violet-foreground">
-          {name?.[0]?.toUpperCase() ?? "U"}
+        <div className="w-11 h-11 rounded-2xl bg-gradient-violet flex items-center justify-center font-display font-bold text-violet-foreground">
+          {name[0].toUpperCase()}
         </div>
         <div>
           <p className="text-xs text-muted-foreground">Namaste 👋</p>
           <h1 className="text-lg font-semibold leading-tight">{name}</h1>
-          {profile?.primary_goal && (
-            <p className="text-[10px] text-neon font-semibold uppercase tracking-wider">{profile.primary_goal}</p>
-          )}
+          {profile?.primary_goal && <p className="text-[10px] text-neon font-semibold uppercase tracking-wider">{profile.primary_goal}</p>}
         </div>
       </Link>
-      <div className="flex items-center gap-2">
-        <div className="glass rounded-full px-3 py-1.5 flex items-center gap-1.5">
-          <Flame className="w-4 h-4 text-orange-400" />
-          <span className="text-sm font-bold">{streak}</span>
-        </div>
-        <button
-          onClick={() => {
-            actions.toggleNotifications();
-            toast(notifications ? "Notifications muted 🔕" : "Notifications on 🔔");
-          }}
-          className="glass w-10 h-10 rounded-full flex items-center justify-center relative"
-          aria-label="Notifications"
-        >
-          <Bell className="w-4 h-4" />
-          {notifications && <span className="absolute top-2 right-2 w-2 h-2 bg-neon rounded-full glow-neon" />}
-        </button>
+      <div className="glass rounded-full px-3 py-1.5 flex items-center gap-1.5" aria-label={`${streak} day streak`}>
+        <Flame className="w-4 h-4 text-orange-400" />
+        <span className="text-sm font-bold">{streak}</span>
       </div>
     </header>
   );
 }
 
 function LevelCard() {
-  const xp = useStore((s) => s.xp);
-  const level = useStore((s) => s.level);
+  const { xp, level, levelPct, xpToNext } = useGame();
   return (
     <div className="relative overflow-hidden rounded-3xl glass p-5">
       <div className="absolute -top-12 -right-12 w-40 h-40 bg-neon/30 rounded-full blur-3xl" />
@@ -122,11 +105,11 @@ function LevelCard() {
           </div>
         </div>
         <div className="mt-4 h-2.5 rounded-full bg-muted/50 overflow-hidden">
-          <div className="h-full rounded-full bg-gradient-neon glow-neon transition-all duration-500" style={{ width: `${levelProgress(xp)}%` }} />
+          <div className="h-full rounded-full bg-gradient-neon glow-neon transition-all duration-500" style={{ width: `${levelPct}%` }} />
         </div>
         <div className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
           <Zap className="w-3.5 h-3.5 text-neon" />
-          <span>{xpToNext(xp)} XP to next level</span>
+          <span>{xpToNext} XP to next level</span>
         </div>
       </div>
     </div>
@@ -134,12 +117,8 @@ function LevelCard() {
 }
 
 function StatsGrid() {
-  const { profile } = useAuth();
-  const t = computeTargets(profile);
-  const carbs = useStore((s) => s.carbs);
-  const calories = useStore((s) => s.calories);
-  const water = useStore((s) => s.water);
-  const workout = useStore((s) => s.workout);
+  const { targets: t, today } = useGame();
+  const { carbs, calories, water, workout } = today;
   const stats = [
     { icon: Apple, label: "Carbs", value: carbs.toString(), unit: `/ ${t.carbs}g`, color: "neon", pct: Math.min(100, (carbs / t.carbs) * 100) },
     { icon: Flame, label: "Calories", value: calories.toLocaleString(), unit: `/ ${t.calories.toLocaleString()}`, color: "violet", pct: Math.min(100, (calories / t.calories) * 100) },
@@ -154,7 +133,6 @@ function StatsGrid() {
             <div className={`w-9 h-9 rounded-xl flex items-center justify-center ${s.color === "neon" ? "bg-neon/15 text-neon" : "bg-violet/20 text-violet"}`}>
               <s.icon className="w-4 h-4" />
             </div>
-            <TrendingUp className={`w-4 h-4 ${s.color === "neon" ? "text-neon" : "text-violet"}`} />
           </div>
           <p className="mt-3 text-xs text-muted-foreground">{s.label}</p>
           <p className="text-xl font-bold">
@@ -170,77 +148,44 @@ function StatsGrid() {
 }
 
 function DailyQuests() {
-  const quests = useStore((s) => s.quests).slice(0, 3);
-  const onTap = (id: string) => {
-    const q = quests.find((x) => x.id === id);
-    if (!q) return;
-    const step = id === "steps" ? 1000 : id === "hiit" ? 5 : id === "carbs" ? 10 : id === "water" ? 0.25 : 1;
-    const { xpEarned, completed } = actions.bumpQuest(id, step);
-    if (completed) toast.success(`Quest complete! +${xpEarned} XP 🔥`);
-    else toast(`Logged ${step}${q.unit} • ${q.title}`);
-  };
+  const { quests, isError } = useGame();
   return (
     <section>
       <div className="flex items-center justify-between mb-3">
-        <h3 className="text-base font-semibold flex items-center gap-2">
-          <Target className="w-4 h-4 text-neon" /> Today's Quests
-        </h3>
-        <Link to="/quests" className="text-xs text-neon flex items-center gap-0.5">
-          View all <ChevronRight className="w-3.5 h-3.5" />
-        </Link>
+        <h2 className="text-base font-semibold flex items-center gap-2"><Target className="w-4 h-4 text-neon" /> Today's Quests</h2>
+        <Link to="/quests" className="text-xs text-neon flex items-center gap-0.5">View all <ChevronRight className="w-3.5 h-3.5" /></Link>
       </div>
-      <div className="space-y-2.5">
-        {quests.map((q) => {
-          const pct = Math.min(100, (q.progress / q.target) * 100);
-          return (
-            <button key={q.id} onClick={() => onTap(q.id)} className="w-full glass rounded-2xl p-3.5 flex items-center gap-3 active:scale-[0.98] transition">
-              <div className="w-11 h-11 rounded-xl bg-surface-elevated flex items-center justify-center text-xl">
-                {q.emoji}
-              </div>
-              <div className="flex-1 min-w-0 text-left">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-sm font-semibold truncate">{q.title}</p>
-                  <span className="text-[11px] font-bold text-neon shrink-0">+{q.reward} XP</span>
-                </div>
-                <div className="mt-1.5 h-1.5 rounded-full bg-muted/50 overflow-hidden">
-                  <div className="h-full bg-gradient-neon rounded-full transition-all" style={{ width: `${pct}%` }} />
-                </div>
-              </div>
-              <Plus className="w-4 h-4 text-neon" />
-            </button>
-          );
-        })}
-      </div>
+      {isError && <p role="alert" className="text-xs text-destructive mb-2">Could not load your data.</p>}
+      <QuestList quests={quests.slice(0, 3)} />
     </section>
   );
 }
 
 function WeeklyChart() {
-  const data = [40, 65, 50, 80, 55, 90, 72];
-  const days = ["M", "T", "W", "T", "F", "S", "S"];
+  const { week } = useGame();
+  const max = Math.max(...week.map((d) => d.xp), 1);
   return (
     <section className="glass rounded-3xl p-5">
-      <div className="flex items-center justify-between mb-4">
-        <div>
-          <h3 className="text-base font-semibold">This Week</h3>
-          <p className="text-xs text-muted-foreground">XP earned daily</p>
-        </div>
-        <span className="text-xs font-bold text-neon bg-neon/10 px-2.5 py-1 rounded-full">+18%</span>
-      </div>
-      <div className="flex items-end justify-between h-32 gap-2">
-        {data.map((v, i) => (
-          <div key={i} className="flex-1 flex flex-col items-center gap-2">
-            <div className="w-full rounded-t-lg bg-gradient-to-t from-violet to-neon" style={{ height: `${v}%`, opacity: i === 5 ? 1 : 0.7 }} />
-            <span className={`text-[10px] ${i === 5 ? "text-neon font-bold" : "text-muted-foreground"}`}>{days[i]}</span>
-          </div>
+      <h2 className="text-base font-semibold">This Week</h2>
+      <p className="text-xs text-muted-foreground mb-4">XP earned daily</p>
+      <ul className="flex justify-between gap-2">
+        {week.map((d) => (
+          <li key={d.key} className="flex-1 flex flex-col items-center gap-1" aria-label={`${d.key}: ${d.xp} XP`}>
+            <span className="text-[10px] text-foreground">{d.xp}</span>
+            {/* fixed-height track: percentage bar heights need a sized parent to render */}
+            <div className="h-28 w-full flex items-end rounded-t-lg bg-foreground/10">
+              <div className="w-full rounded-t-lg bg-neon" style={{ height: `${(d.xp / max) * 100}%` }} />
+            </div>
+            <span className={`text-[10px] ${d.key === dayKey() ? "text-neon font-bold" : "text-muted-foreground"}`}>{d.label}</span>
+          </li>
         ))}
-      </div>
+      </ul>
     </section>
   );
 }
 
 function CoachNudge() {
-  const xp = useStore((s) => s.xp);
+  const { xpToNext } = useGame();
   return (
     <Link to="/coach" className="block glass rounded-3xl p-4 relative overflow-hidden">
       <div className="absolute -right-6 -bottom-6 w-32 h-32 bg-violet/20 rounded-full blur-2xl" />
@@ -250,7 +195,7 @@ function CoachNudge() {
         </div>
         <div className="flex-1">
           <p className="text-xs text-muted-foreground">AI Coach · Zara</p>
-          <p className="text-sm font-semibold">🔥 You're only {xpToNext(xp)} XP from next level!</p>
+          <p className="text-sm font-semibold">🔥 {xpToNext} XP to your next level</p>
         </div>
         <ChevronRight className="w-5 h-5 text-muted-foreground" />
       </div>
@@ -259,9 +204,14 @@ function CoachNudge() {
 }
 
 function WorkoutSection() {
-  const goal = useStore((s) => s.workoutGoalMin);
-  const done = useStore((s) => s.workout);
-  const plan = useStore((s) => s.workoutPlan);
+  const { user } = useAuth();
+  const { targets, today } = useGame();
+  const goal = targets.workoutMin, done = today.workout;
+  const { data: plan } = useQuery({
+    queryKey: ["plan", user?.id, dayKey()],
+    enabled: !!user,
+    queryFn: async () => (await supabase.from("workout_plans").select("plan").eq("day", dayKey()).maybeSingle()).data?.plan as { title: string; exercises: unknown[] } | undefined ?? null,
+  });
   const pct = Math.min(100, (done / goal) * 100);
   return (
     <Link to="/workout" className="block glass rounded-3xl p-4 relative overflow-hidden">
@@ -278,7 +228,7 @@ function WorkoutSection() {
           {plan ? plan.title : "Generate today's workout from your meals"}
         </p>
         <p className="text-xs text-muted-foreground mt-0.5">
-          {plan ? `${plan.exercises.length} moves · ${plan.totalMinutes} min · ~${plan.estCaloriesBurn} kcal burn`
+          {plan ? `${plan.exercises.length} moves`
                 : "Tailored to your scans, carbs & activity"}
         </p>
         <div className="mt-3 flex items-center justify-between text-[11px]">

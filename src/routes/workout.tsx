@@ -2,8 +2,10 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useRef, useState } from "react";
 import { MobileShell } from "@/components/MobileShell";
-import { useStore, actions, xpForExercise, type ActivityLevel } from "@/lib/store";
-import { generateWorkoutPlan } from "@/lib/workout.functions";
+import { useGame, useLog, dayKey, type ActivityLevel } from "@/lib/store";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import { generateWorkoutPlan, type WorkoutPlan } from "@/lib/workout.functions";
 import { useAuth } from "@/lib/auth";
 import { toast } from "sonner";
 import { Dumbbell, Sparkles, Flame, Clock, Check, Loader2, Zap, Target, Activity, Play, Pause, RotateCcw, Plus } from "lucide-react";
@@ -23,58 +25,44 @@ const LEVELS: { id: ActivityLevel; label: string; emoji: string; desc: string }[
 const GOALS = [15, 30, 45, 60, 90];
 
 function WorkoutPage() {
-  const activityLevel = useStore((s) => s.activityLevel);
-  const goal = useStore((s) => s.workoutGoalMin);
-  const plan = useStore((s) => s.workoutPlan);
-  const calories = useStore((s) => s.calories);
-  const carbs = useStore((s) => s.carbs);
-  const steps = useStore((s) => s.steps);
-  const workoutDone = useStore((s) => s.workout);
-  const scans = useStore((s) => s.scans);
-
+  const { user, profile } = useAuth();
+  const { targets, today } = useGame();
+  const qc = useQueryClient();
+  const [level, setLevel] = useState<ActivityLevel | null>(null);
+  const [goalChoice, setGoal] = useState<number | null>(null);
+  const fromProfile: Record<string, ActivityLevel> = { beginner: "sedentary", "lightly active": "light", "moderately active": "moderate", "very active": "active" };
+  const activityLevel = level ?? fromProfile[profile?.activity_level?.toLowerCase() ?? ""] ?? "moderate";
+  const goal = goalChoice ?? targets.workoutMin;
+  const workoutDone = today.workout;
   const [loading, setLoading] = useState(false);
   const generate = useServerFn(generateWorkoutPlan);
-  const { profile } = useAuth();
 
-  // Sync activity level from onboarding profile (once, if user hasn't changed it)
-  useEffect(() => {
-    const lvl = profile?.activity_level;
-    const valid = ["sedentary", "light", "moderate", "active"] as const;
-    if (lvl && (valid as readonly string[]).includes(lvl) && lvl !== activityLevel) {
-      actions.setActivityLevel(lvl as ActivityLevel);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profile?.activity_level]);
+  const { data: saved } = useQuery({
+    queryKey: ["plan", user?.id, dayKey(), "full"],
+    enabled: !!user,
+    queryFn: async () => {
+      const [p, logs] = await Promise.all([
+        supabase.from("workout_plans").select("plan").eq("day", dayKey()).maybeSingle(),
+        supabase.from("activity_logs").select("ref").eq("day", dayKey()).eq("kind", "workout"),
+      ]);
+      if (p.error || logs.error) throw p.error ?? logs.error;
+      return { plan: p.data?.plan as unknown as (WorkoutPlan & { id: number }) | undefined, refs: new Set(logs.data.map((l) => l.ref)) };
+    },
+  });
+  const plan = saved?.plan && {
+    ...saved.plan,
+    totalMinutes: saved.plan.exercises.reduce((n, e) => n + e.durationMin, 0),
+    exercises: saved.plan.exercises.map((e, i) => {
+      const ref = `ex:${saved.plan!.id}:${i}`;
+      return { ...e, ref, done: saved.refs.has(ref) };
+    }),
+  };
 
   const onGenerate = async () => {
     setLoading(true);
     try {
-      const recentMeals = scans.slice(0, 5).map((s) => ({
-        name: s.name, calories: s.cal, carbs: s.carbs, score: s.score,
-      }));
-      const plan = await generate({
-        data: {
-          activityLevel,
-          goalMinutes: goal,
-          caloriesEaten: calories,
-          carbsEaten: carbs,
-          proteinEaten: 0,
-          steps,
-          workoutDoneMin: workoutDone,
-          recentMeals,
-          profile: profile ? {
-            name: profile.full_name,
-            age: profile.age,
-            gender: profile.gender,
-            heightCm: profile.height_cm,
-            weightKg: profile.weight_kg,
-            targetWeightKg: profile.target_weight_kg,
-            primaryGoal: profile.primary_goal,
-            workoutPreferences: profile.workout_preferences,
-          } : undefined,
-        },
-      });
-      actions.setWorkoutPlan(plan);
+      await generate({ data: { day: dayKey(), activityLevel, goalMinutes: goal } });
+      await qc.invalidateQueries();
       toast.success("AI plan ready! 🔥");
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Failed to generate plan");
@@ -110,7 +98,7 @@ function WorkoutPage() {
               return (
                 <button
                   key={l.id}
-                  onClick={() => actions.setActivityLevel(l.id)}
+                  onClick={() => setLevel(l.id)}
                   className={`rounded-2xl p-2.5 text-center transition active:scale-95 ${
                     active ? "bg-gradient-hero glow-neon text-neon-foreground" : "bg-surface-elevated text-foreground"
                   }`}
@@ -135,16 +123,17 @@ function WorkoutPage() {
           </div>
           <input
             type="range"
+            aria-label="Daily workout goal in minutes"
             min={5} max={120} step={5}
             value={goal}
-            onChange={(e) => actions.setWorkoutGoal(Number(e.target.value))}
+            onChange={(e) => setGoal(Number(e.target.value))}
             className="w-full accent-[hsl(var(--neon))]"
           />
           <div className="grid grid-cols-5 gap-1.5 mt-3">
             {GOALS.map((g) => (
               <button
                 key={g}
-                onClick={() => actions.setWorkoutGoal(g)}
+                onClick={() => setGoal(g)}
                 className={`rounded-xl py-1.5 text-xs font-semibold transition ${
                   goal === g ? "bg-neon text-neon-foreground" : "bg-surface-elevated text-muted-foreground"
                 }`}
@@ -197,8 +186,8 @@ function WorkoutPage() {
             </div>
 
             <div className="space-y-2">
-              {plan.exercises.map((ex, i) => (
-                <ExerciseRow key={`${plan.title}-${i}`} idx={i} ex={ex} />
+              {plan.exercises.map((ex) => (
+                <ExerciseRow key={ex.ref} ex={ex} />
               ))}
             </div>
 
@@ -223,55 +212,40 @@ function Stat({ icon: Icon, label, value, highlight }: { icon: typeof Clock; lab
 }
 
 type ExProps = {
-  idx: number;
-  ex: { name: string; durationMin: number; intensity: "Low" | "Medium" | "High"; reason: string; emoji: string; done?: boolean };
+  ex: WorkoutPlan["exercises"][number] & { ref: string; done: boolean };
 };
 
-function ExerciseRow({ idx, ex }: ExProps) {
+function ExerciseRow({ ex }: ExProps) {
   const totalSec = ex.durationMin * 60;
   const [remaining, setRemaining] = useState(totalSec);
   const [running, setRunning] = useState(false);
-  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const completedRef = useRef(ex.done ?? false);
+  const log = useLog();
+  const qc = useQueryClient();
 
-  // Reset remaining if this exercise's duration changes (new plan)
-  useEffect(() => {
-    setRemaining(ex.durationMin * 60);
-    setRunning(false);
-    completedRef.current = ex.done ?? false;
-  }, [ex.durationMin, ex.done]);
+  const complete = () => {
+    if (ex.done || log.isPending) return;
+    log.mutate({ kind: "workout", amount: ex.durationMin, ref: ex.ref }, {
+      onSuccess: () => toast.success(`${ex.emoji} ${ex.name} done!`),
+    });
+  };
 
   useEffect(() => {
     if (!running) return;
-    intervalRef.current = setInterval(() => {
-      setRemaining((r) => {
-        if (r <= 1) {
-          if (intervalRef.current) clearInterval(intervalRef.current);
-          setRunning(false);
-          if (!completedRef.current) {
-            completedRef.current = true;
-            const { xpEarned } = actions.toggleExerciseDone(idx);
-            toast.success(`${ex.emoji} ${ex.name} done! +${xpEarned} XP`);
-          }
-          return 0;
-        }
-        return r - 1;
-      });
-    }, 1000);
-    return () => { if (intervalRef.current) clearInterval(intervalRef.current); };
-  }, [running, idx, ex.name, ex.emoji]);
+    const id = setInterval(() => setRemaining((r) => Math.max(0, r - 1)), 1000);
+    return () => clearInterval(id);
+  }, [running]);
 
-  const onComplete = () => {
+  useEffect(() => {
+    if (running && remaining === 0) { setRunning(false); complete(); }
+  }, [running, remaining]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const onComplete = async () => {
     setRunning(false);
-    if (!ex.done) {
-      const { xpEarned, justCompleted } = actions.toggleExerciseDone(idx);
-      if (justCompleted) toast.success(`${ex.emoji} ${ex.name} done! +${xpEarned} XP`);
-      setRemaining(0);
-    } else {
-      // un-complete (mistake) — gives XP back negatively
-      actions.toggleExerciseDone(idx);
-      setRemaining(totalSec);
-    }
+    if (!ex.done) return complete();
+    const { error } = await supabase.from("activity_logs").delete().eq("ref", ex.ref).eq("day", dayKey());
+    if (error) toast.error("Could not undo.");
+    setRemaining(totalSec);
+    qc.invalidateQueries();
   };
 
   const onReset = () => {
@@ -282,7 +256,7 @@ function ExerciseRow({ idx, ex }: ExProps) {
   const pct = ((totalSec - remaining) / totalSec) * 100;
   const mm = String(Math.floor(remaining / 60)).padStart(2, "0");
   const ss = String(remaining % 60).padStart(2, "0");
-  const xpReward = xpForExercise(ex.durationMin, ex.intensity);
+  const xpReward = ex.durationMin * 5;
 
   return (
     <div className={`glass rounded-2xl p-3.5 ${ex.done ? "opacity-70" : ""}`}>

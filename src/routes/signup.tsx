@@ -19,7 +19,7 @@ function SignupPage() {
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (password.length < 6) return toast.error("Password must be at least 6 characters");
+    if (password.length < 8) return toast.error("Password must be at least 8 characters");
     setLoading(true);
     const { error } = await supabase.auth.signUp({
       email,
@@ -29,7 +29,6 @@ function SignupPage() {
         data: { full_name: name },
       },
     });
-    console.log(error)
     setLoading(false);
     if (error) return toast.error(error.message);
     toast.success("Account created! Check your inbox to verify ✉️");
@@ -70,7 +69,7 @@ function SignupPage() {
       <form onSubmit={onSubmit} className="space-y-3">
         <Field icon={<User className="w-4 h-4" />} placeholder="Full name" value={name} onChange={setName} />
         <Field icon={<Mail className="w-4 h-4" />} type="email" placeholder="you@email.com" value={email} onChange={setEmail} />
-        <Field icon={<Lock className="w-4 h-4" />} type="password" placeholder="Password (min 6)" value={password} onChange={setPassword} />
+        <Field icon={<Lock className="w-4 h-4" />} type="password" placeholder="Password (min 8)" value={password} onChange={setPassword} />
         <button
           type="submit"
           disabled={loading}

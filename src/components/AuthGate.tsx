@@ -1,10 +1,8 @@
 import { useEffect } from "react";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { useAuth } from "@/lib/auth";
-import { actions } from "@/lib/store";
-import { computeTargets } from "@/lib/targets";
 
-const PUBLIC_PATHS = ["/login", "/signup", "/forgot-password"];
+const PUBLIC_PATHS = ["/login", "/signup"];
 
 export function AuthGate({ children }: { children: React.ReactNode }) {
   const { user, profile, loading } = useAuth();
@@ -14,20 +12,6 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (loading) return;
-    if (profile?.full_name) actions.setName(profile.full_name.split(" ")[0]);
-    if (profile?.activity_level) {
-      const lvl = profile.activity_level.toLowerCase();
-      const map: Record<string, "sedentary" | "light" | "moderate" | "active"> = {
-        beginner: "light", "lightly active": "light", light: "light",
-        "moderately active": "moderate", moderate: "moderate",
-        "very active": "active", active: "active", sedentary: "sedentary",
-      };
-      actions.setActivityLevel(map[lvl] ?? "moderate");
-    }
-    if (profile?.onboarding_completed) {
-      const t = computeTargets(profile);
-      actions.setWorkoutGoal(t.workoutMin);
-    }
     const isPublic = PUBLIC_PATHS.includes(path);
     const isOnboarding = path === "/onboarding";
 
@@ -48,7 +32,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
     }
   }, [user, profile, loading, path, navigate]);
 
-  if (loading) {
+  if (loading || (!user && !PUBLIC_PATHS.includes(path))) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
         <div className="w-12 h-12 rounded-full border-2 border-neon border-t-transparent animate-spin" />

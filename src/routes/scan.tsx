@@ -1,7 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { MobileShell } from "@/components/MobileShell";
-import { ScanLine, Camera, Sparkles, Image as ImageIcon, Check, X, Zap, Loader2 } from "lucide-react";
-import { useStore, actions } from "@/lib/store";
+import { ScanLine, Sparkles, Image as ImageIcon, Check, X, Zap, Loader2 } from "lucide-react";
+import { dayKey } from "@/lib/store";
+import { useAuth } from "@/lib/auth";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { useServerFn } from "@tanstack/react-start";
@@ -46,7 +49,17 @@ const compressImage = (dataUrl: string, maxDim = 1024, quality = 0.82) =>
   });
 
 function ScanPage() {
-  const scans = useStore((s) => s.scans);
+  const { user } = useAuth();
+  const qc = useQueryClient();
+  const { data: scans = [] } = useQuery({
+    queryKey: ["meals", user?.id],
+    enabled: !!user,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("meals").select("id,name,calories,carbs,protein,score").order("created_at", { ascending: false }).limit(20);
+      if (error) throw error;
+      return data;
+    },
+  });
   const [scanning, setScanning] = useState(false);
   const [preview, setPreview] = useState<string | null>(null);
   const [result, setResult] = useState<ScanResult | null>(null);
@@ -62,25 +75,13 @@ function ScanPage() {
       const raw = await fileToDataUrl(file);
       const compressed = await compressImage(raw);
       setPreview(compressed);
-      const r = await analyze({ data: { imageDataUrl: compressed } });
+      const r = await analyze({ data: { imageDataUrl: compressed, day: dayKey() } });
       setResult(r);
       if (r.name.toLowerCase() === "not food") {
         toast.error("Hmm, I couldn't see food in that photo");
       } else {
-        actions.addScan({
-          name: r.name,
-          carbs: Math.round(r.carbs),
-          cal: Math.round(r.calories),
-          protein: Math.round(r.protein),
-          fat: Math.round(r.fat),
-          fiber: Math.round(r.fiber),
-          portion: r.portion,
-          score: r.score,
-          scoreReason: r.scoreReason,
-          swaps: r.swaps,
-          imageUrl: compressed,
-        });
-        toast.success(`${r.name} · ${Math.round(r.calories)} kcal · +10 XP`);
+        qc.invalidateQueries();
+        toast.success(`${r.name} · ${Math.round(r.calories)} kcal · saved`);
       }
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Scan failed";
@@ -148,7 +149,7 @@ function ScanPage() {
             ) : result && result.name.toLowerCase() !== "not food" ? null : (
               <>
                 <div className="w-20 h-20 mx-auto rounded-full bg-gradient-hero glow-neon flex items-center justify-center animate-float">
-                  <Camera className="w-9 h-9 text-neon-foreground" />
+                  <ScanLine className="w-9 h-9 text-neon-foreground" />
                 </div>
                 <p className="mt-4 text-sm font-semibold">Tap Capture to snap your meal</p>
                 <p className="text-xs text-muted-foreground mt-1">Roti · Rice · Paneer · Biryani · Dosa</p>
@@ -167,8 +168,8 @@ function ScanPage() {
           <button onClick={() => galleryRef.current?.click()} disabled={scanning} className="glass rounded-2xl py-3.5 flex items-center justify-center gap-2 text-sm font-semibold disabled:opacity-50">
             <ImageIcon className="w-4 h-4" /> Gallery
           </button>
-          <button onClick={() => cameraRef.current?.click()} disabled={scanning} className="rounded-2xl py-3.5 flex items-center justify-center gap-2 text-sm font-semibold bg-gradient-hero text-neon-foreground glow-neon active:scale-[0.98] transition disabled:opacity-70">
-            <Sparkles className="w-4 h-4" /> {scanning ? "Scanning..." : "Capture"}
+          <button onClick={() => cameraRef.current?.click()} disabled={scanning} className="rounded-2xl py-3.5 flex items-center justify-center gap-2 text-sm font-semibold bg-gradient-hero text-neon-foreground active:scale-[0.98] transition disabled:opacity-70">
+            <ScanLine className="w-4 h-4" /> {scanning ? "Scanning..." : "Capture"}
           </button>
         </div>
       </div>
@@ -180,20 +181,16 @@ function ScanPage() {
       <section className="px-5 mt-7">
         <h3 className="text-base font-semibold mb-3">Recent Scans</h3>
         <div className="space-y-2.5">
+          {scans.length === 0 && <p className="text-sm text-muted-foreground">No scans yet. Capture your first meal.</p>}
           {scans.map((m) => (
             <div key={m.id} className="glass rounded-2xl p-3.5 flex items-center gap-3">
-              {m.imageUrl ? (
-                <img src={m.imageUrl} alt={m.name} className="w-12 h-12 rounded-xl object-cover" />
-              ) : (
-                <div className={`w-12 h-12 rounded-xl flex items-center justify-center font-bold text-lg ${scoreColor[m.score]}`}>
-                  {m.score}
-                </div>
-              )}
+              <div aria-label={`Grade ${m.score}`} className={`w-12 h-12 rounded-xl flex items-center justify-center font-bold text-lg ${scoreColor[m.score]}`}>
+                {m.score}
+              </div>
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-semibold truncate">{m.name}</p>
-                <p className="text-xs text-muted-foreground">{m.cal} kcal · {m.carbs}g carbs{m.protein != null ? ` · ${m.protein}g protein` : ""}</p>
+                <p className="text-xs text-muted-foreground">{m.calories} kcal · {m.carbs}g carbs{m.protein != null ? ` · ${m.protein}g protein` : ""}</p>
               </div>
-              <span className={`text-[11px] font-bold px-2 py-1 rounded-full ${scoreColor[m.score]}`}>{m.score}</span>
             </div>
           ))}
         </div>
@@ -210,9 +207,9 @@ function ResultCard({ r }: { r: ScanResult }) {
         <div className="relative">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-[10px] uppercase tracking-widest text-neon font-bold">{r.cuisine}</p>
+              
               <h2 className="text-xl font-bold mt-0.5">{r.name}</h2>
-              <p className="text-xs text-muted-foreground mt-0.5">{r.portion} · {Math.round(r.confidence * 100)}% confident</p>
+              <p className="text-xs text-muted-foreground mt-0.5">{r.portion} · AI estimate</p>
             </div>
             <div className={`w-14 h-14 rounded-2xl flex items-center justify-center font-bold text-2xl ${scoreColor[r.score]}`}>
               {r.score}
@@ -247,7 +244,7 @@ function ResultCard({ r }: { r: ScanResult }) {
           )}
 
           <div className="mt-4 flex items-center justify-between text-xs">
-            <span className="text-neon font-bold flex items-center gap-1"><Zap className="w-3.5 h-3.5" />+10 XP earned</span>
+            <span className="text-neon font-bold flex items-center gap-1"><Zap className="w-3.5 h-3.5" />Saved</span>
             <span className="text-muted-foreground">Logged to today's macros</span>
           </div>
         </div>

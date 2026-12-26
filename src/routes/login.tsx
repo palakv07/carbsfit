@@ -106,6 +106,8 @@ export function Field({ icon, ...props }: { icon: React.ReactNode } & {
       <input
         type={props.type ?? "text"}
         placeholder={props.placeholder}
+        aria-label={props.placeholder}
+        required
         value={props.value}
         onChange={(e) => props.onChange(e.target.value)}
         className="bg-transparent outline-none text-sm flex-1 placeholder:text-muted-foreground/60"

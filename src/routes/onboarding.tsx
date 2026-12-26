@@ -8,7 +8,6 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { toast } from "sonner";
-import { actions as storeActions } from "@/lib/store";
 
 export const Route = createFileRoute("/onboarding")({
   head: () => ({ meta: [{ title: "Onboarding — CarbsFit" }] }),
@@ -90,11 +89,6 @@ function OnboardingPage() {
       .eq("id", user.id);
     setSaving(false);
     if (error) return toast.error(error.message);
-    storeActions.setActivityLevel(
-      d.activity_level === "Beginner" ? "sedentary"
-      : d.activity_level === "Lightly Active" ? "light"
-      : d.activity_level === "Moderately Active" ? "moderate" : "active"
-    );
     toast.success("You're all set! Let's quest 🚀");
     await refreshProfile();
     navigate({ to: "/" });

@@ -9,13 +9,10 @@ function createSupabaseClient() {
   const SUPABASE_PUBLISHABLE_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_PUBLISHABLE_KEY;
 
   if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY) {
-    console.warn(`[Supabase] Environment variables missing. Running with fallback credentials for demo mode.`);
+    throw new Error("Missing VITE_SUPABASE_URL or VITE_SUPABASE_PUBLISHABLE_KEY");
   }
 
-  const url = SUPABASE_URL || 'https://demo-project.supabase.co';
-  const key = SUPABASE_PUBLISHABLE_KEY || 'demo-publishable-key';
-
-  return createClient<Database>(url, key, {
+  return createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
     auth: {
       storage: typeof window !== 'undefined' ? localStorage : undefined,
       persistSession: true,

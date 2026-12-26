@@ -14,6 +14,30 @@ export type Database = {
   }
   public: {
     Tables: {
+      meals: {
+        Row: { id: string; user_id: string; day: string; name: string; calories: number; carbs: number; protein: number; fat: number; fiber: number; portion: string | null; score: string; created_at: string }
+        Insert: { id?: string; user_id?: string; day?: string; name?: string; calories?: number; carbs?: number; protein?: number; fat?: number; fiber?: number; portion?: string | null; score?: string; created_at?: string }
+        Update: { id?: string; user_id?: string; day?: string; name?: string; calories?: number; carbs?: number; protein?: number; fat?: number; fiber?: number; portion?: string | null; score?: string; created_at?: string }
+        Relationships: []
+      }
+      activity_logs: {
+        Row: { id: string; user_id: string; day: string; kind: string; amount: number; ref: string | null; created_at: string }
+        Insert: { id?: string; user_id?: string; day?: string; kind?: string; amount?: number; ref?: string | null; created_at?: string }
+        Update: { id?: string; user_id?: string; day?: string; kind?: string; amount?: number; ref?: string | null; created_at?: string }
+        Relationships: []
+      }
+      workout_plans: {
+        Row: { user_id: string; day: string; plan: Json }
+        Insert: { user_id?: string; day?: string; plan?: Json }
+        Update: { user_id?: string; day?: string; plan?: Json }
+        Relationships: []
+      }
+      chat_messages: {
+        Row: { id: number; user_id: string; role: string; content: string; created_at: string }
+        Insert: { id?: number; user_id?: string; role?: string; content?: string; created_at?: string }
+        Update: { id?: number; user_id?: string; role?: string; content?: string; created_at?: string }
+        Relationships: []
+      }
       profiles: {
         Row: {
           activity_level: string | null
@@ -79,10 +103,10 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      daily_totals: { Row: { user_id: string; day: string; calories: number; carbs: number; protein: number; water: number; steps: number; workout: number; meals: number }; Relationships: [] }
     }
     Functions: {
-      [_ in never]: never
+      consume_ai_quota: { Args: never; Returns: boolean }
     }
     Enums: {
       [_ in never]: never

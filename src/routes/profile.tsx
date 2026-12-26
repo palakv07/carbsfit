@@ -1,7 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { MobileShell } from "@/components/MobileShell";
-import { Trophy, Flame, Award, Settings, Crown, Globe, Moon, ChevronRight, RotateCcw, Sun, LogOut, Target, Activity, Ruler, Scale } from "lucide-react";
-import { useStore, actions, titleForLevel } from "@/lib/store";
+import { Trophy, Flame, Award, Settings, Crown, Moon, Lock, ChevronRight, RotateCcw, Sun, LogOut, Target, Activity, Ruler, Scale } from "lucide-react";
+import { useGame, titleForLevel } from "@/lib/store";
+import { supabase } from "@/integrations/supabase/client";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useState } from "react";
 import { useAuth } from "@/lib/auth";
@@ -15,14 +17,10 @@ export const Route = createFileRoute("/profile")({
 
 function ProfilePage() {
   const { user, profile } = useAuth();
-  const storeName = useStore((s) => s.name);
-  const name = profile?.full_name || storeName;
-  const xp = useStore((s) => s.xp);
-  const level = useStore((s) => s.level);
-  const streak = useStore((s) => s.streak);
-  const badges = useStore((s) => s.badges);
-  const language = useStore((s) => s.language);
-  const theme = useStore((s) => s.theme);
+  const name = profile?.full_name || "";
+  const { xp, level, streak, badges } = useGame();
+  const qc = useQueryClient();
+  const [theme, setTheme] = useState(() => (typeof document !== "undefined" && document.documentElement.classList.contains("light") ? "light" : "dark"));
   const earnedCount = badges.filter((b) => b.earned).length;
   const [settingsOpen, setSettingsOpen] = useState(false);
   const targets = computeTargets(profile);
@@ -32,7 +30,7 @@ function ProfilePage() {
     : userBmi < 25 ? "Healthy"
     : userBmi < 30 ? "Overweight" : "Obese";
 
-  const onPremium = () => toast("🚀 Premium trial coming soon — you're on the list!");
+  const onPremium = () => toast("Premium is not available yet.");
 
   return (
     <MobileShell>
@@ -98,60 +96,37 @@ function ProfilePage() {
       )}
 
       <section className="px-5 mt-6">
-        <button onClick={onPremium} className="w-full text-left rounded-3xl p-5 bg-gradient-hero glow-neon relative overflow-hidden active:scale-[0.99] transition">
-          <Crown className="absolute -right-2 -top-2 w-24 h-24 text-neon-foreground/15" />
-          <p className="text-xs font-bold tracking-widest uppercase text-neon-foreground/80">Upgrade</p>
-          <h3 className="text-xl font-bold text-neon-foreground mt-1">Go Premium</h3>
-          <p className="text-xs text-neon-foreground/80 mt-1 max-w-[220px]">
-            Unlimited AI coach, custom plans, faster XP & exclusive challenges.
-          </p>
-          <span className="inline-block mt-4 bg-background text-foreground rounded-full px-5 py-2 text-sm font-bold">
-            Try free for 7 days
-          </span>
+        <button onClick={onPremium} className="w-full text-left rounded-3xl p-5 border border-neon/50 bg-neon/10 relative overflow-hidden active:scale-[0.99] transition">
+          <Crown aria-hidden="true" className="absolute -right-2 -top-2 w-24 h-24 text-neon/15" />
+          <p className="text-xs font-bold tracking-widest uppercase text-neon">Coming soon</p>
+          <p className="text-xl font-bold mt-1">Go Premium</p>
+          <p className="text-xs text-muted-foreground mt-1 max-w-[220px]">Custom plans and exclusive challenges.</p>
         </button>
       </section>
 
       <section className="px-5 mt-6">
         <h3 className="text-base font-semibold mb-3">Badges</h3>
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-3 md:grid-cols-6 gap-3">
           {badges.map((b) => (
-            <button
+            <div
               key={b.name}
-              onClick={() => {
-                actions.toggleBadge(b.name);
-                toast(b.earned ? `${b.name} unequipped` : `🏅 ${b.name} unlocked!`);
-              }}
-              className={`glass rounded-2xl p-3 text-center transition active:scale-95 ${b.earned ? "" : "opacity-40"}`}
+              className={`glass rounded-2xl p-3 text-center relative ${b.earned ? "" : "border border-dashed border-muted-foreground"}`}
             >
-              <div className="text-3xl">{b.emoji}</div>
+              {!b.earned && <Lock aria-hidden="true" className="absolute top-2 right-2 w-3.5 h-3.5 text-muted-foreground" />}
+              <div className={`text-3xl ${b.earned ? "" : "grayscale opacity-50"}`} aria-hidden="true">{b.emoji}</div>
               <p className="text-[10px] font-semibold mt-1.5 leading-tight">{b.name}</p>
-            </button>
+              <p className="text-[10px] text-muted-foreground">{b.earned ? "Earned" : "Locked"}</p>
+            </div>
           ))}
         </div>
       </section>
 
       <section className="px-5 mt-6 space-y-2">
         <Row
-          icon={<Globe className="w-4 h-4" />}
-          label="Language"
-          value={language}
-          onClick={() => {
-            const next = language === "English" ? "हिन्दी" : "English";
-            actions.setLanguage(next);
-            toast(`Language: ${next}`);
-          }}
-        />
-        <Row
           icon={theme === "dark" ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
           label="Theme"
           value={theme === "dark" ? "Dark" : "Light"}
-          onClick={() => { actions.toggleTheme(); toast(`Theme: ${theme === "dark" ? "Light" : "Dark"}`); }}
-        />
-        <Row
-          icon={<Trophy className="w-4 h-4" />}
-          label="Leaderboard"
-          value="#42 in India"
-          onClick={() => toast("🏆 Leaderboard coming soon")}
+          onClick={() => { const next = theme === "dark" ? "light" : "dark"; document.documentElement.classList.toggle("light", next === "light"); setTheme(next); }}
         />
         {settingsOpen && (
           <Row
@@ -159,9 +134,14 @@ function ProfilePage() {
             label="Reset progress"
             value=""
             onClick={() => {
-              actions.reset();
-              toast.success("Progress reset");
-              setSettingsOpen(false);
+              if (!window.confirm("Permanently delete all your meals, activity and plans?")) return;
+              Promise.all((["meals", "activity_logs", "workout_plans"] as const).map((t) => supabase.from(t).delete().eq("user_id", user!.id)))
+                .then((r) => {
+                  if (r.some((x) => x.error)) toast.error("Could not reset everything.");
+                  else toast.success("Progress reset");
+                  qc.invalidateQueries();
+                  setSettingsOpen(false);
+                });
             }}
           />
         )}
